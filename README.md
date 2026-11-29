@@ -1,1 +1,2 @@
-# CloudPulseAI
+ANOMALY_DATA_SOURCE=mock python local_server.py
+python local_server.py
