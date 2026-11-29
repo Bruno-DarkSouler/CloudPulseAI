@@ -13,9 +13,71 @@ import CloudSelector from "../components/CloudSelector";
 import CostChart from "../components/CostChart";
 import { AnomalyCard, InsightCard } from "../components/InsightCard";
 import { mockData } from "../data/mockData";
-import { getAwsAnomalies } from "../services/awsService";
+import {
+  getAwsAnomalies,
+  getAwsForecast,
+} from "../services/awsService";
 
 import "../App.css";
+
+
+function groupForecastByMonth(historical, forecast) {
+  const months = new Map();
+
+  function getMonthKey(dateString) {
+    return dateString.slice(0, 7);
+  }
+
+  function getMonthLabel(dateString) {
+    const date = new Date(`${dateString}T12:00:00`);
+
+    return new Intl.DateTimeFormat("es-AR", {
+      month: "short",
+      year: "2-digit",
+    }).format(date);
+  }
+
+  for (const record of historical) {
+    const key = getMonthKey(record.date);
+
+    if (!months.has(key)) {
+      months.set(key, {
+        month: getMonthLabel(record.date),
+        actual: 0,
+        predicted: null,
+      });
+    }
+
+    months.get(key).actual += Number(record.cost);
+  }
+
+  for (const record of forecast) {
+    const key = getMonthKey(record.date);
+
+    if (!months.has(key)) {
+      months.set(key, {
+        month: getMonthLabel(record.date),
+        actual: null,
+        predicted: 0,
+      });
+    }
+
+    const item = months.get(key);
+    item.predicted = (item.predicted ?? 0) +
+      Number(record.predicted_cost);
+  }
+
+  return Array.from(months.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([, item]) => ({
+      ...item,
+      actual: item.actual === null ? null : Number(item.actual.toFixed(2)),
+      predicted: item.predicted === null
+        ? null
+        : Number(item.predicted.toFixed(2)),
+    }));
+}
+
 
 export default function Dashboard() {
   const [selectedCloud, setSelectedCloud] = useState("AWS");
@@ -24,7 +86,31 @@ export default function Dashboard() {
   const [anomalyError, setAnomalyError] = useState("");
   const [anomalySource, setAnomalySource] = useState("");
 
-  const data = mockData[selectedCloud];
+  const [awsForecast, setAwsForecast] = useState(null);
+  const [forecastLoading, setForecastLoading] = useState(false);
+  const [forecastError, setForecastError] = useState("");
+
+  
+  const mockCloudData = mockData[selectedCloud];
+
+  const forecastHistory =
+    selectedCloud === "AWS" && awsForecast
+      ? groupForecastByMonth(
+          awsForecast.historical,
+          awsForecast.forecast
+        )
+      : null;
+
+  const data =
+    selectedCloud === "AWS" && awsForecast
+      ? {
+          ...mockCloudData,
+          monthlyCost: awsForecast.summary.current_month,
+          projectedCost: awsForecast.summary.predicted_month,
+          history: forecastHistory,
+        }
+      : mockCloudData;
+
   const displayedAnomalies =
     selectedCloud === "AWS" ? awsAnomalies : data.anomalies;
 
@@ -59,9 +145,48 @@ export default function Dashboard() {
     };
   }, [selectedCloud]);
 
-  const variation = (
-    ((data.monthlyCost - data.previousCost) / data.previousCost) * 100
-  ).toFixed(1);
+
+  useEffect(() => {
+    if (selectedCloud !== "AWS") return;
+
+    let active = true;
+
+    async function loadForecast() {
+      setForecastLoading(true);
+      setForecastError("");
+
+      try {
+        const result = await getAwsForecast();
+
+        if (!active) return;
+
+        setAwsForecast(result);
+      } catch (error) {
+        if (!active) return;
+
+        setForecastError(
+          error.message || "No se pudo obtener el pronóstico."
+        );
+        setAwsForecast(null);
+      } finally {
+        if (active) setForecastLoading(false);
+      }
+    }
+
+    loadForecast();
+
+    return () => {
+      active = false;
+    };
+  }, [selectedCloud]);
+
+
+  const variation =
+  selectedCloud === "AWS" && awsForecast
+    ? Number(awsForecast.summary.variation_percent).toFixed(1)
+    : (
+        ((data.monthlyCost - data.previousCost) / data.previousCost) * 100
+      ).toFixed(1);
   const increase = Number(variation) > 0;
 
   const currency = (value) =>
@@ -93,12 +218,12 @@ export default function Dashboard() {
             <span className="live-indicator">
               <span className={`status-dot ${selectedCloud === "AWS" && anomalyError ? "status-dot-error" : ""}`} />
               {selectedCloud === "AWS"
-                ? anomalyLoading
+                ? anomalyLoading || forecastLoading
                   ? "Conectando con AWS..."
-                  : anomalyError
-                    ? "AWS desconectado"
+                  : anomalyError || forecastError
+                    ? "AWS parcialmente disponible"
                     : "AWS · API conectada"
-                : "Datos simulados"}
+                  : "Datos simulados"}
             </span>
             <div className="avatar">BF</div>
           </div>
@@ -121,7 +246,11 @@ export default function Dashboard() {
 
         <section className="stats-grid">
           <StatCard
-            title="Gasto mensual"
+            title={
+              selectedCloud === "AWS" && awsForecast
+                ? "Gasto últimos 30 días"
+                : "Gasto mensual"
+            }
             value={currency(data.monthlyCost)}
             description="vs. mes anterior"
             icon={DollarSign}
@@ -209,7 +338,13 @@ export default function Dashboard() {
           <span>CloudPulse AI © 2026</span>
           <span>
             <RefreshCw size={13} />
-            {selectedCloud === "AWS" ? "AWS API + datos de demostración" : "Entorno de demostración"}
+            {selectedCloud === "AWS"
+              ? awsForecast
+                ? `Forecast: ${awsForecast.model} · ${awsForecast.source}`
+                : forecastError
+                  ? "Forecast: datos de demostración (API no disponible)"
+                  : "AWS API + datos de demostración"
+              : "Entorno de demostración"}
           </span>
         </footer>
       </main>

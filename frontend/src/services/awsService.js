@@ -20,3 +20,29 @@ export async function getAwsAnomalies() {
     cloud: data.cloud ?? "AWS",
   };
 }
+
+export async function getAwsForecast() {
+  const data = await apiGet(
+    AWS_API_URL,
+    "/api/v1/forecast"
+  );
+
+  if (
+    !data ||
+    data.success !== true ||
+    !Array.isArray(data.historical) ||
+    !Array.isArray(data.forecast) ||
+    !data.summary
+  ) {
+    throw new Error("AWS devolvió una respuesta de predicción inválida.");
+  }
+
+  return {
+    historical: data.historical,
+    forecast: data.forecast,
+    summary: data.summary,
+    source: data.source ?? "unknown",
+    model: data.model ?? "unknown",
+    cloud: data.cloud ?? "AWS",
+  };
+}
