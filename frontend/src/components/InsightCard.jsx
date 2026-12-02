@@ -93,7 +93,18 @@ export function AnomalyCard({
   );
 }
 
-export function InsightCard({ insights = [] }) {
+export function InsightCard({
+  insights = [],
+  loading = false,
+  error = "",
+  source = "",
+}) {
+  const structured = !Array.isArray(insights) && insights;
+
+  const recommendations = structured
+    ? insights.recommendations ?? []
+    : [];
+
   return (
     <section className="panel">
       <div className="panel-heading">
@@ -104,21 +115,75 @@ export function InsightCard({ insights = [] }) {
         <Sparkles size={20} className="ai-icon" />
       </div>
 
-      <div className="insight-list">
-        {insights.map((insight, index) => (
-          <div className="insight-item" key={index}>
-            <span className="insight-number">
-              {String(index + 1).padStart(2, "0")}
-            </span>
-            <p>{insight}</p>
+      {loading ? (
+        <div className="anomaly-state">
+          <LoaderCircle size={18} className="loading-spinner" />
+          Generando análisis inteligente...
+        </div>
+      ) : error ? (
+        <div className="anomaly-state anomaly-error" role="alert">
+          <strong>No se pudieron cargar los insights</strong>
+          <span>{error}</span>
+        </div>
+      ) : structured ? (
+        <div className="insight-list">
+          <div className="insight-item">
+            <span className="insight-number">01</span>
+            <div>
+              <strong>Resumen ejecutivo</strong>
+              <p>{insights.executive_summary}</p>
+            </div>
           </div>
-        ))}
-      </div>
 
-      <div className="ai-footer">
-        <Sparkles size={14} />
-        Generado mediante IA · Datos simulados
-      </div>
+          {recommendations.map((item, index) => (
+            <div className="insight-item" key={`${item.title}-${index}`}>
+              <span className="insight-number">
+                {String(index + 2).padStart(2, "0")}
+              </span>
+              <div>
+                <strong>{item.title}</strong>
+                <p>{item.description}</p>
+                <small>
+                  Prioridad: {item.priority} · Ahorro potencial:{" "}
+                  {item.potential_saving}
+                </small>
+              </div>
+            </div>
+          ))}
+
+          <div className="insight-item">
+            <span className="insight-number">
+              {String(recommendations.length + 2).padStart(2, "0")}
+            </span>
+            <div>
+              <strong>Análisis de anomalías</strong>
+              <p>{insights.anomaly_analysis}</p>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="insight-list">
+          {insights.map((insight, index) => (
+            <div className="insight-item" key={index}>
+              <span className="insight-number">
+                {String(index + 1).padStart(2, "0")}
+              </span>
+              <p>{insight}</p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {!loading && !error && (
+        <div className="ai-footer">
+          <Sparkles size={14} />
+          {source === "openai"
+            ? "Generado mediante OpenAI"
+            : source === "mock"
+              ? "Insights simulados · Entorno de demostración"
+              : "Recomendaciones de demostración"}
+        </div>
+      )}
     </section>
   );
 }

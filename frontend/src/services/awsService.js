@@ -46,3 +46,27 @@ export async function getAwsForecast() {
     cloud: data.cloud ?? "AWS",
   };
 }
+
+export async function getAwsInsights() {
+  const data = await apiGet(
+    AWS_API_URL,
+    "/api/v1/insights"
+  );
+
+  if (
+    !data ||
+    data.success !== true ||
+    !data.insights ||
+    typeof data.insights.executive_summary !== "string" ||
+    !Array.isArray(data.insights.recommendations) ||
+    typeof data.insights.anomaly_analysis !== "string"
+  ) {
+    throw new Error("AWS devolvió una respuesta de insights inválida.");
+  }
+
+  return {
+    insights: data.insights,
+    source: data.source ?? "unknown",
+    cloud: data.cloud ?? "AWS",
+  };
+}

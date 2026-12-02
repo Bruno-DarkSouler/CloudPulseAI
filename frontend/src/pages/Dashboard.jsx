@@ -16,7 +16,10 @@ import { mockData } from "../data/mockData";
 import {
   getAwsAnomalies,
   getAwsForecast,
+  getAwsInsights,
 } from "../services/awsService";
+
+
 
 import "../App.css";
 
@@ -90,6 +93,10 @@ export default function Dashboard() {
   const [forecastLoading, setForecastLoading] = useState(false);
   const [forecastError, setForecastError] = useState("");
 
+  const [awsInsights, setAwsInsights] = useState(null);
+  const [insightsLoading, setInsightsLoading] = useState(false);
+  const [insightsError, setInsightsError] = useState("");
+  const [insightsSource, setInsightsSource] = useState("");
   
   const mockCloudData = mockData[selectedCloud];
 
@@ -110,6 +117,42 @@ export default function Dashboard() {
           history: forecastHistory,
         }
       : mockCloudData;
+
+  useEffect(() => {
+    if (selectedCloud !== "AWS") return;
+
+    let active = true;
+
+    async function loadInsights() {
+      setInsightsLoading(true);
+      setInsightsError("");
+
+      try {
+        const result = await getAwsInsights();
+
+        if (!active) return;
+
+        setAwsInsights(result.insights);
+        setInsightsSource(result.source);
+      } catch (error) {
+        if (!active) return;
+
+        setAwsInsights(null);
+        setInsightsSource("");
+        setInsightsError(
+          error.message || "No se pudieron cargar los insights."
+        );
+      } finally {
+        if (active) setInsightsLoading(false);
+      }
+    }
+
+    loadInsights();
+
+    return () => {
+      active = false;
+    };
+  }, [selectedCloud]);
 
   const displayedAnomalies =
     selectedCloud === "AWS" ? awsAnomalies : data.anomalies;
@@ -331,7 +374,20 @@ export default function Dashboard() {
             error={selectedCloud === "AWS" ? anomalyError : ""}
             source={selectedCloud === "AWS" ? anomalySource : "Datos simulados"}
           />
-          <InsightCard insights={data.insights} />
+          <InsightCard
+            insights={
+              selectedCloud === "AWS" && awsInsights
+                ? awsInsights
+                : data.insights
+            }
+            loading={selectedCloud === "AWS" && insightsLoading}
+            error={selectedCloud === "AWS" ? insightsError : ""}
+            source={
+              selectedCloud === "AWS"
+                ? insightsSource
+                : "mock"
+            }
+          />
         </section>
 
         <footer className="dashboard-footer">

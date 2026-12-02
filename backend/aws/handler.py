@@ -1,7 +1,12 @@
+from dotenv import load_dotenv
+
+load_dotenv()
+
 import json
 
 from aws.forecast.service import get_forecast
 from aws.anomalies.service import get_anomalies
+from aws.insights.service import get_insights
 
 
 def response(status_code, body):
@@ -59,12 +64,31 @@ def lambda_handler(event, context):
         cloud = query_params.get("cloud", "AWS").upper()
 
         if cloud != "AWS":
+            
             return response(400, {
                 "success": False,
                 "error": "Esta API solamente procesa datos de AWS.",
             })
 
         return response(200, get_forecast())
+
+    if method == "GET" and path == "/api/v1/insights":
+        query_params = event.get("queryStringParameters") or {}
+        cloud = query_params.get("cloud", "AWS").upper()
+
+        if cloud != "AWS":
+            return response(400, {
+                "success": False,
+                "error": "Esta API solamente procesa datos de AWS.",
+            })
+
+        try:
+            return response(200, get_insights())
+        except Exception as error:
+            return response(502, {
+                "success": False,
+                "error": str(error),
+            })
 
     return response(404, {
         "success": False,
